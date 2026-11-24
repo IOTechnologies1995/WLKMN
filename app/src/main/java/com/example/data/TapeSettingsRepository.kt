@@ -28,6 +28,12 @@ class TapeSettingsRepository(private val context: Context) {
         val HISS = floatPreferencesKey("tape_hiss")
         val SPEED = floatPreferencesKey("tape_speed")
         val SHELL_STYLE = stringPreferencesKey("cassette_shell")
+        val COLOR_SCHEME = stringPreferencesKey("app_color_scheme")
+        val FONT_STYLE = stringPreferencesKey("app_font_style")
+        val LABEL_STYLE = stringPreferencesKey("tape_label_style")
+        val REEL_STYLE = stringPreferencesKey("tape_reel_style")
+        val CUSTOM_LABEL_TEXT = stringPreferencesKey("custom_label_text")
+        val CUSTOM_LABEL_NOTE = stringPreferencesKey("custom_label_note")
         val SHUFFLE = booleanPreferencesKey("is_shuffle")
         val REPEAT = stringPreferencesKey("repeat_mode")
         val SEEDED_STARTER = booleanPreferencesKey("seeded_starter_tape")
@@ -51,6 +57,22 @@ class TapeSettingsRepository(private val context: Context) {
             CassetteShellStyle.entries.firstOrNull { it.name == name }
         } ?: CassetteShellStyle.CLASSIC_BLACK
 
+        val colorScheme = prefs[Keys.COLOR_SCHEME]?.let { name ->
+            AppColorScheme.entries.firstOrNull { it.name == name }
+        } ?: AppColorScheme.WALKMAN_NAVY
+
+        val fontStyle = prefs[Keys.FONT_STYLE]?.let { name ->
+            AppFontStyle.entries.firstOrNull { it.name == name }
+        } ?: AppFontStyle.CLASSIC_PEN
+
+        val labelStyle = prefs[Keys.LABEL_STYLE]?.let { name ->
+            TapeLabelStyle.entries.firstOrNull { it.name == name }
+        } ?: TapeLabelStyle.CLASSIC_LINED
+
+        val reelStyle = prefs[Keys.REEL_STYLE]?.let { name ->
+            ReelStyle.entries.firstOrNull { it.name == name }
+        } ?: ReelStyle.CLASSIC_SIX
+
         val repeatMode = prefs[Keys.REPEAT]?.let { name ->
             RepeatMode.entries.firstOrNull { it.name == name }
         } ?: RepeatMode.ALL
@@ -62,6 +84,12 @@ class TapeSettingsRepository(private val context: Context) {
             tapeHiss = prefs[Keys.HISS] ?: preset.defaultHiss,
             tapeSpeed = prefs[Keys.SPEED] ?: 1.0f,
             shellStyle = shellStyle,
+            colorScheme = colorScheme,
+            fontStyle = fontStyle,
+            labelStyle = labelStyle,
+            reelStyle = reelStyle,
+            customLabelText = prefs[Keys.CUSTOM_LABEL_TEXT] ?: "",
+            customLabelNote = prefs[Keys.CUSTOM_LABEL_NOTE] ?: "",
             isShuffle = prefs[Keys.SHUFFLE] ?: false,
             repeatMode = repeatMode
         )
@@ -119,6 +147,30 @@ class TapeSettingsRepository(private val context: Context) {
 
     suspend fun updateShellStyle(style: CassetteShellStyle) {
         context.wlkmnDataStore.edit { it[Keys.SHELL_STYLE] = style.name }
+    }
+
+    suspend fun updateColorScheme(scheme: AppColorScheme) {
+        context.wlkmnDataStore.edit { it[Keys.COLOR_SCHEME] = scheme.name }
+    }
+
+    suspend fun updateFontStyle(fontStyle: AppFontStyle) {
+        context.wlkmnDataStore.edit { it[Keys.FONT_STYLE] = fontStyle.name }
+    }
+
+    suspend fun updateLabelStyle(labelStyle: TapeLabelStyle) {
+        context.wlkmnDataStore.edit { it[Keys.LABEL_STYLE] = labelStyle.name }
+    }
+
+    suspend fun updateReelStyle(reelStyle: ReelStyle) {
+        context.wlkmnDataStore.edit { it[Keys.REEL_STYLE] = reelStyle.name }
+    }
+
+    suspend fun updateCustomLabelText(text: String) {
+        context.wlkmnDataStore.edit { it[Keys.CUSTOM_LABEL_TEXT] = text.take(36) }
+    }
+
+    suspend fun updateCustomLabelNote(note: String) {
+        context.wlkmnDataStore.edit { it[Keys.CUSTOM_LABEL_NOTE] = note.take(28) }
     }
 
     suspend fun toggleShuffle() {

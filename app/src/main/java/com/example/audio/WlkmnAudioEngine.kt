@@ -8,6 +8,7 @@ import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.os.Build
 import com.example.data.RepeatMode
+import com.example.data.ScrubMode
 import com.example.data.TapeSettings
 import com.example.data.TrackEntity
 import kotlinx.coroutines.CoroutineScope
@@ -26,6 +27,7 @@ data class AudioPlaybackState(
     val currentTrack: TrackEntity? = null,
     val isPlaying: Boolean = false,
     val isPrepared: Boolean = false,
+    val scrubMode: ScrubMode = ScrubMode.NONE,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val bandCenterFreqsHz: List<Int> = listOf(60, 230, 910, 3600, 14000),
@@ -42,10 +44,17 @@ class WlkmnAudioEngine(private val context: Context) {
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
     private val hissGenerator = TapeHissGenerator()
+    private val scrubAudioPlayer = TapeScrubAudioPlayer()
 
     private var currentQueue: List<TrackEntity> = emptyList()
     private var currentSettings: TapeSettings = TapeSettings()
     private var tickerJob: Job? = null
+    private var decodeJob: Job? = null
+    private var fallbackScrubJob: Job? = null
+
+    @Volatile
+    private var decodedBuffer: PcmTrackBuffer? = null
+    private var wasPlayingBeforeScrub: Boolean = false
 
     private val _state = MutableStateFlow(AudioPlaybackState())
     val state: StateFlow<AudioPlaybackState> = _state.asStateFlow()
@@ -62,8 +71,10 @@ class WlkmnAudioEngine(private val context: Context) {
     fun applySettings(settings: TapeSettings) {
         currentSettings = settings
         applyEqAndEffects()
-        applyPlaybackSpeed()
-        hissGenerator.update(_state.value.isPlaying, settings.tapeHiss)
+        if (_state.value.scrubMode == ScrubMode.NONE) {
+            applyPlaybackSpeed()
+        }
+        hissGenerator.update(_state.value.isPlaying && _state.value.scrubMode == ScrubMode.NONE, settings.tapeHiss)
     }
 
     fun playTrack(track: TrackEntity, queue: List<TrackEntity>) {
@@ -75,10 +86,21 @@ class WlkmnAudioEngine(private val context: Context) {
                 currentTrack = track,
                 isPlaying = false,
                 isPrepared = false,
+                scrubMode = ScrubMode.NONE,
                 positionMs = 0L,
                 durationMs = track.durationMs,
                 errorMessage = null
             )
+        }
+
+        // Pre-decode PCM in background so hold-to-FF/REW plays instant fast & reverse audio
+        decodeJob?.cancel()
+        decodedBuffer = null
+        decodeJob = scope.launch {
+            val buffer = scrubAudioPlayer.decodeTrack(context, track)
+            if (buffer != null && _state.value.currentTrack?.id == track.id) {
+                decodedBuffer = buffer
+            }
         }
 
         val player = MediaPlayer()
@@ -128,7 +150,9 @@ class WlkmnAudioEngine(private val context: Context) {
             }
 
             player.setOnCompletionListener {
-                handleTrackCompletion()
+                if (_state.value.scrubMode == ScrubMode.NONE) {
+                    handleTrackCompletion()
+                }
             }
 
             player.setOnErrorListener { _, what, extra ->
@@ -142,7 +166,159 @@ class WlkmnAudioEngine(private val context: Context) {
         }
     }
 
+    fun startFastForward() {
+        startScrubbing(ScrubMode.FAST_FORWARD)
+    }
+
+    fun startRewind() {
+        startScrubbing(ScrubMode.REWIND)
+    }
+
+    private fun startScrubbing(mode: ScrubMode) {
+        if (mode == ScrubMode.NONE) return
+        val currentState = _state.value
+        val activeTrack = currentState.currentTrack
+        if (activeTrack == null) {
+            val first = currentQueue.firstOrNull() ?: return
+            playTrack(first, currentQueue)
+            return
+        }
+
+        if (currentState.scrubMode == mode) return
+
+        // Stop any previous scrub session cleanly
+        scrubAudioPlayer.stopScrub()
+        fallbackScrubJob?.cancel()
+        fallbackScrubJob = null
+
+        if (currentState.scrubMode == ScrubMode.NONE) {
+            wasPlayingBeforeScrub = currentState.isPlaying || (mediaPlayer?.isPlaying == true)
+        }
+
+        val startPosMs = runCatching {
+            if (currentState.isPrepared) mediaPlayer?.currentPosition?.toLong() else null
+        }.getOrNull() ?: currentState.positionMs
+
+        stopProgressTicker()
+        hissGenerator.update(false, currentSettings.tapeHiss)
+
+        val buffer = decodedBuffer?.takeIf { it.trackId == activeTrack.id }
+        _state.update { it.copy(scrubMode = mode, positionMs = startPosMs) }
+
+        if (buffer != null) {
+            // Pause MediaPlayer and play true fast-forward or true REVERSE PCM audio via AudioTrack
+            runCatching {
+                if (mediaPlayer?.isPlaying == true) {
+                    mediaPlayer?.pause()
+                }
+            }
+            scrubAudioPlayer.startScrub(
+                scope = scope,
+                buffer = buffer,
+                startPosMs = startPosMs,
+                isForward = (mode == ScrubMode.FAST_FORWARD),
+                speedFactor = 3.25f,
+                onPositionUpdate = { newPosMs ->
+                    _state.update { it.copy(positionMs = newPosMs) }
+                },
+                onReachedEdge = {
+                    scope.launch {
+                        stopScrubbing(reachedEdge = mode)
+                    }
+                }
+            )
+        } else {
+            // Fallback while PCM is still decoding or for unsupported codecs
+            startFallbackScrub(mode, startPosMs)
+        }
+    }
+
+    private fun startFallbackScrub(mode: ScrubMode, startPosMs: Long) {
+        val mp = mediaPlayer ?: return
+        if (!_state.value.isPrepared) return
+
+        if (mode == ScrubMode.FAST_FORWARD) {
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    val params = mp.playbackParams
+                    params.speed = 2.5f
+                    mp.playbackParams = params
+                }
+                if (!mp.isPlaying) mp.start()
+            }
+            fallbackScrubJob = scope.launch {
+                while (isActive && _state.value.scrubMode == ScrubMode.FAST_FORWARD) {
+                    val pos = runCatching { mp.currentPosition.toLong() }.getOrElse { _state.value.positionMs }
+                    val dur = _state.value.durationMs.coerceAtLeast(1L)
+                    _state.update { it.copy(positionMs = pos.coerceIn(0L, dur)) }
+                    if (pos >= dur - 120L) {
+                        stopScrubbing(reachedEdge = ScrubMode.FAST_FORWARD)
+                        break
+                    }
+                    delay(60L)
+                }
+            }
+        } else {
+            // Audible reverse hop fallback when PCM buffer isn't ready yet
+            runCatching {
+                if (!mp.isPlaying) mp.start()
+            }
+            fallbackScrubJob = scope.launch {
+                var pos = startPosMs
+                while (isActive && _state.value.scrubMode == ScrubMode.REWIND) {
+                    pos = (pos - 320L).coerceAtLeast(0L)
+                    runCatching { mp.seekTo(pos.toInt()) }
+                    _state.update { it.copy(positionMs = pos) }
+                    if (pos <= 0L) {
+                        stopScrubbing(reachedEdge = ScrubMode.REWIND)
+                        break
+                    }
+                    delay(85L)
+                }
+            }
+        }
+    }
+
+    fun stopScrubbing(reachedEdge: ScrubMode = ScrubMode.NONE) {
+        if (_state.value.scrubMode == ScrubMode.NONE) return
+
+        scrubAudioPlayer.stopScrub()
+        fallbackScrubJob?.cancel()
+        fallbackScrubJob = null
+
+        val targetPosMs = _state.value.positionMs
+        val resumePlay = wasPlayingBeforeScrub
+
+        _state.update { it.copy(scrubMode = ScrubMode.NONE) }
+
+        if (reachedEdge == ScrubMode.FAST_FORWARD && currentQueue.size > 1) {
+            skipNext()
+            return
+        }
+
+        val mp = mediaPlayer
+        if (mp != null && _state.value.isPrepared) {
+            runCatching {
+                mp.seekTo(targetPosMs.toInt().coerceIn(0, _state.value.durationMs.toInt().coerceAtLeast(0)))
+                applyPlaybackSpeed()
+                if (resumePlay) {
+                    if (!mp.isPlaying) mp.start()
+                    _state.update { it.copy(isPlaying = true, positionMs = targetPosMs) }
+                    hissGenerator.update(true, currentSettings.tapeHiss)
+                    startProgressTicker()
+                } else {
+                    if (mp.isPlaying) mp.pause()
+                    _state.update { it.copy(isPlaying = false, positionMs = targetPosMs) }
+                    hissGenerator.update(false, currentSettings.tapeHiss)
+                }
+            }
+        }
+    }
+
     fun togglePlayPause() {
+        if (_state.value.scrubMode != ScrubMode.NONE) {
+            stopScrubbing()
+        }
         val mp = mediaPlayer
         val activeTrack = _state.value.currentTrack
         if (mp == null || !_state.value.isPrepared) {
@@ -170,6 +346,9 @@ class WlkmnAudioEngine(private val context: Context) {
     }
 
     fun stop() {
+        scrubAudioPlayer.stopScrub()
+        fallbackScrubJob?.cancel()
+        fallbackScrubJob = null
         stopProgressTicker()
         hissGenerator.stop()
         val mp = mediaPlayer
@@ -182,6 +361,7 @@ class WlkmnAudioEngine(private val context: Context) {
         _state.update {
             it.copy(
                 isPlaying = false,
+                scrubMode = ScrubMode.NONE,
                 positionMs = 0L
             )
         }
@@ -324,7 +504,7 @@ class WlkmnAudioEngine(private val context: Context) {
         tickerJob = scope.launch {
             while (isActive) {
                 val mp = mediaPlayer
-                if (mp != null && _state.value.isPrepared) {
+                if (mp != null && _state.value.isPrepared && _state.value.scrubMode == ScrubMode.NONE) {
                     runCatching {
                         val pos = mp.currentPosition.toLong()
                         val dur = mp.duration.toLong().coerceAtLeast(_state.value.durationMs)
@@ -337,7 +517,7 @@ class WlkmnAudioEngine(private val context: Context) {
                         }
                     }
                 }
-                delay(120L)
+                delay(100L)
             }
         }
     }
@@ -348,12 +528,16 @@ class WlkmnAudioEngine(private val context: Context) {
     }
 
     private fun handleError(message: String) {
+        scrubAudioPlayer.stopScrub()
+        fallbackScrubJob?.cancel()
+        fallbackScrubJob = null
         stopProgressTicker()
         hissGenerator.stop()
         _state.update {
             it.copy(
                 isPlaying = false,
                 isPrepared = false,
+                scrubMode = ScrubMode.NONE,
                 errorMessage = message
             )
         }
@@ -367,15 +551,17 @@ class WlkmnAudioEngine(private val context: Context) {
     }
 
     private fun releasePlayer() {
+        scrubAudioPlayer.stopScrub()
+        fallbackScrubJob?.cancel()
+        fallbackScrubJob = null
+        decodeJob?.cancel()
+        decodeJob = null
+        decodedBuffer = null
         stopProgressTicker()
         hissGenerator.stop()
         releaseEffects()
-        runCatching {
-            mediaPlayer?.stop()
-        }
-        runCatching {
-            mediaPlayer?.release()
-        }
+        runCatching { mediaPlayer?.stop() }
+        runCatching { mediaPlayer?.release() }
         mediaPlayer = null
     }
 

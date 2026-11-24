@@ -7,11 +7,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.TapeFilterPreset
 import com.example.data.formatDurationMs
 import com.example.ui.WlkmnApp
-import com.example.ui.theme.WlkmnTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -45,39 +45,61 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `navigation between song list, cassette deck, and customizer works`() {
+    fun `launch splash shows spinning cassette and transitions to song list`() {
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            WlkmnTheme {
-                WlkmnApp()
-            }
+            WlkmnApp(showLaunchSplash = true)
+        }
+
+        composeRule.mainClock.advanceTimeBy(100L)
+        composeRule.onNodeWithTag("wlkmn_launch_splash").assertIsDisplayed()
+        composeRule.onNodeWithTag("splash_spinning_cassette", useUnmergedTree = true).assertIsDisplayed()
+
+        // Tap splash to dismiss immediately into the song list
+        composeRule.onNodeWithTag("wlkmn_launch_splash").performClick()
+        composeRule.mainClock.advanceTimeBy(600L)
+        composeRule.onNodeWithText("WLKMN — Side A Mixtape List").assertIsDisplayed()
+    }
+
+    @Test
+    fun `navigation, FF REW transport controls, and full customizer options work`() {
+        composeRule.setContent {
+            WlkmnApp(showLaunchSplash = false)
         }
 
         // Handwritten song list header is visible
         composeRule.onNodeWithText("WLKMN — Side A Mixtape List").assertIsDisplayed()
 
-        // Navigate to Cassette Deck
+        // Navigate to Cassette Deck and confirm REW & FF keys replace skip buttons
         composeRule.onNodeWithTag("nav_cassette_deck").performClick()
+        composeRule.onNodeWithTag("transport_rewind_button").assertIsDisplayed()
         composeRule.onNodeWithTag("transport_play_pause_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("transport_fast_forward_button").assertIsDisplayed()
         composeRule.onNodeWithTag("deck_tape_filter_badge").assertIsDisplayed()
 
-        // Tap Tape Filter badge to jump to Customizer and select Worn Cassette + Navy Shell
+        // Open Customizer Studio and exercise custom label, reels, colors, fonts, shell, and EQ preset
         composeRule.onNodeWithTag("deck_tape_filter_badge").performClick()
-        composeRule.onNodeWithTag("preset_worn_cassette").performScrollTo().performClick()
+        composeRule.onNodeWithTag("custom_label_title_input").performScrollTo().performTextInput("SUMMER MIX 88")
+        composeRule.onNodeWithTag("label_style_racing_stripe").performScrollTo().performClick()
+        composeRule.onNodeWithTag("reel_style_studio_nab").performScrollTo().performClick()
+        composeRule.onNodeWithTag("color_scheme_cyber_chrome").performScrollTo().performClick()
+        composeRule.onNodeWithTag("font_style_sharpie_marker").performScrollTo().performClick()
         composeRule.onNodeWithTag("shell_navy_walkman").performScrollTo().performClick()
+        composeRule.onNodeWithTag("preset_worn_cassette").performScrollTo().performClick()
     }
 
     @Test
     @Config(qualifiers = "w915dp-h412dp-land")
-    fun `landscape orientation shows full screen cassette tape`() {
+    fun `landscape orientation shows full screen cassette tape with FF and REW HUD`() {
         composeRule.setContent {
-            WlkmnTheme {
-                WlkmnApp()
-            }
+            WlkmnApp(showLaunchSplash = false)
         }
 
         composeRule.onNodeWithTag("landscape_cassette_root").assertIsDisplayed()
         composeRule.onNodeWithTag("landscape_full_cassette", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("landscape_rewind_button").assertIsDisplayed()
         composeRule.onNodeWithTag("landscape_play_pause_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("landscape_fast_forward_button").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_song_list").assertDoesNotExist()
     }
 }

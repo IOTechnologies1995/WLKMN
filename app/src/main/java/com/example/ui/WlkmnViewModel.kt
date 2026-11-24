@@ -7,10 +7,14 @@ import androidx.lifecycle.viewModelScope
 import com.example.audio.AudioPlaybackState
 import com.example.audio.WlkmnAudioEngine
 import com.example.data.AlbumGroup
+import com.example.data.AppColorScheme
+import com.example.data.AppFontStyle
 import com.example.data.AudioImporter
 import com.example.data.CassetteShellStyle
 import com.example.data.LibraryViewMode
+import com.example.data.ReelStyle
 import com.example.data.TapeFilterPreset
+import com.example.data.TapeLabelStyle
 import com.example.data.TapeSettings
 import com.example.data.TapeSettingsRepository
 import com.example.data.TrackEntity
@@ -20,7 +24,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class WlkmnUiState(
@@ -245,52 +248,72 @@ class WlkmnViewModel(application: Application) : AndroidViewModel(application) {
         audioEngine.skipPrevious()
     }
 
+    fun startFastForward() {
+        audioEngine.startFastForward()
+    }
+
+    fun startRewind() {
+        audioEngine.startRewind()
+    }
+
+    fun stopScrubbing() {
+        audioEngine.stopScrubbing()
+    }
+
     fun selectTapeFilterPreset(preset: TapeFilterPreset) {
-        viewModelScope.launch {
-            settingsRepo.selectPreset(preset)
-        }
+        viewModelScope.launch { settingsRepo.selectPreset(preset) }
     }
 
     fun updateEqBand(bandIndex: Int, levelMb: Int) {
-        viewModelScope.launch {
-            settingsRepo.updateEqBand(bandIndex, levelMb)
-        }
+        viewModelScope.launch { settingsRepo.updateEqBand(bandIndex, levelMb) }
     }
 
     fun updateTapeWarmth(warmth: Float) {
-        viewModelScope.launch {
-            settingsRepo.updateWarmth(warmth)
-        }
+        viewModelScope.launch { settingsRepo.updateWarmth(warmth) }
     }
 
     fun updateTapeHiss(hiss: Float) {
-        viewModelScope.launch {
-            settingsRepo.updateHiss(hiss)
-        }
+        viewModelScope.launch { settingsRepo.updateHiss(hiss) }
     }
 
     fun updateTapeSpeed(speed: Float) {
-        viewModelScope.launch {
-            settingsRepo.updateSpeed(speed)
-        }
+        viewModelScope.launch { settingsRepo.updateSpeed(speed) }
     }
 
     fun updateShellStyle(style: CassetteShellStyle) {
-        viewModelScope.launch {
-            settingsRepo.updateShellStyle(style)
-        }
+        viewModelScope.launch { settingsRepo.updateShellStyle(style) }
+    }
+
+    fun updateColorScheme(scheme: AppColorScheme) {
+        viewModelScope.launch { settingsRepo.updateColorScheme(scheme) }
+    }
+
+    fun updateFontStyle(style: AppFontStyle) {
+        viewModelScope.launch { settingsRepo.updateFontStyle(style) }
+    }
+
+    fun updateLabelStyle(style: TapeLabelStyle) {
+        viewModelScope.launch { settingsRepo.updateLabelStyle(style) }
+    }
+
+    fun updateReelStyle(style: ReelStyle) {
+        viewModelScope.launch { settingsRepo.updateReelStyle(style) }
+    }
+
+    fun updateCustomLabelText(text: String) {
+        viewModelScope.launch { settingsRepo.updateCustomLabelText(text) }
+    }
+
+    fun updateCustomLabelNote(note: String) {
+        viewModelScope.launch { settingsRepo.updateCustomLabelNote(note) }
     }
 
     fun toggleShuffle() {
-        viewModelScope.launch {
-            settingsRepo.toggleShuffle()
-        }
+        viewModelScope.launch { settingsRepo.toggleShuffle() }
     }
 
     fun cycleRepeatMode() {
-        viewModelScope.launch {
-            settingsRepo.cycleRepeatMode()
-        }
+        viewModelScope.launch { settingsRepo.cycleRepeatMode() }
     }
 
     fun dismissBanner() {

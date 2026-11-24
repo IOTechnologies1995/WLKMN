@@ -16,11 +16,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -34,8 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -43,38 +41,48 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.ReelStyle
+import com.example.data.ScrubMode
 import com.example.data.TapeFilterPreset
 import com.example.data.TrackEntity
-import com.example.ui.theme.HandwrittenBodyFont
-import com.example.ui.theme.NavyChassis
-import com.example.ui.theme.PitchBlack
+import com.example.ui.theme.LocalWlkmnFonts
+import com.example.ui.theme.LocalWlkmnPalette
 import com.example.ui.theme.PureWhite
-import com.example.ui.theme.SilverBright
-import com.example.ui.theme.SilverMetallic
-import com.example.ui.theme.TechnicalMonoFont
-import com.example.ui.theme.WalkmanRed
-import kotlin.math.cos
-import kotlin.math.sin
 
 @Composable
 fun MiniCassetteBar(
     track: TrackEntity,
     isPlaying: Boolean,
+    scrubMode: ScrubMode,
+    reelStyle: ReelStyle,
     tapePreset: TapeFilterPreset,
     onOpenDeck: () -> Unit,
     onTogglePlayPause: () -> Unit,
+    onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
+    onRewindStart: () -> Unit,
+    onFastForwardStart: () -> Unit,
+    onScrubEnd: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalWlkmnPalette.current
+    val fonts = LocalWlkmnFonts.current
     var angle by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(isPlaying) {
-        if (!isPlaying) return@LaunchedEffect
+
+    val shouldSpin = isPlaying || scrubMode != ScrubMode.NONE
+    LaunchedEffect(shouldSpin, scrubMode) {
+        if (!shouldSpin) return@LaunchedEffect
         var lastNanos = 0L
         while (true) {
             withFrameNanos { now ->
                 if (lastNanos != 0L) {
                     val dt = (now - lastNanos) / 1_000_000_000f
-                    angle = (angle + dt * 110f) % 360f
+                    val speed = when (scrubMode) {
+                        ScrubMode.FAST_FORWARD -> 520f
+                        ScrubMode.REWIND -> -520f
+                        ScrubMode.NONE -> 110f
+                    }
+                    angle = (angle + dt * speed) % 360f
                 }
                 lastNanos = now
             }
@@ -86,8 +94,8 @@ fun MiniCassetteBar(
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(NavyChassis)
-            .border(1.5.dp, SilverMetallic.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+            .background(palette.chassis)
+            .border(1.5.dp, palette.silverMetallic.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
             .clickable(onClick = onOpenDeck)
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .testTag("mini_cassette_bar"),
@@ -98,30 +106,18 @@ fun MiniCassetteBar(
             modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Spinning mini cassette reel icon
+            // Spinning mini custom cassette reel icon
             Canvas(modifier = Modifier.size(34.dp)) {
                 val r = size.minDimension / 2f
                 val center = Offset(r, r)
-                drawCircle(color = PitchBlack, radius = r, center = center)
-                drawCircle(color = SilverBright, radius = r * 0.85f, center = center, style = Stroke(1.5.dp.toPx()))
-                rotate(angle, pivot = center) {
-                    for (i in 0 until 4) {
-                        val rad = Math.toRadians((i * 90).toDouble())
-                        drawLine(
-                            color = PureWhite,
-                            start = Offset(
-                                center.x + (r * 0.28f * cos(rad)).toFloat(),
-                                center.y + (r * 0.28f * sin(rad)).toFloat()
-                            ),
-                            end = Offset(
-                                center.x + (r * 0.65f * cos(rad)).toFloat(),
-                                center.y + (r * 0.65f * sin(rad)).toFloat()
-                            ),
-                            strokeWidth = 2.dp.toPx()
-                        )
-                    }
-                }
-                drawCircle(color = WalkmanRed, radius = r * 0.22f, center = center)
+                drawCircle(color = palette.deepBlack, radius = r, center = center)
+                drawCustomReelHub(
+                    center = center,
+                    radius = r * 0.78f,
+                    rotationDeg = -angle,
+                    reelStyle = reelStyle,
+                    palette = palette
+                )
             }
 
             Spacer(modifier = Modifier.width(10.dp))
@@ -129,19 +125,19 @@ fun MiniCassetteBar(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = track.title,
-                    color = PureWhite,
-                    fontFamily = HandwrittenBodyFont,
+                    color = palette.onDark,
+                    fontFamily = fonts.body,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = track.artist,
-                        color = SilverMetallic,
-                        fontFamily = HandwrittenBodyFont,
-                        fontSize = 13.sp,
+                        color = palette.silverMetallic,
+                        fontFamily = fonts.body,
+                        fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -150,13 +146,13 @@ fun MiniCassetteBar(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(3.dp))
-                            .background(if (tapePreset == TapeFilterPreset.OFF) PitchBlack else WalkmanRed)
+                            .background(if (tapePreset == TapeFilterPreset.OFF) palette.deepBlack else palette.accent)
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
                         Text(
                             text = tapePreset.badge,
                             color = PureWhite,
-                            fontFamily = TechnicalMonoFont,
+                            fontFamily = fonts.mono,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -165,12 +161,33 @@ fun MiniCassetteBar(
             }
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            HoldToScrubTransportButton(
+                isEngaged = scrubMode == ScrubMode.REWIND,
+                contentDescription = stringResource(R.string.action_rewind),
+                onShortTap = onSkipPrevious,
+                onHoldStart = onRewindStart,
+                onHoldEnd = onScrubEnd,
+                testTag = "mini_rewind_button",
+                sizeDp = 38,
+                isCircle = true
+            ) { tint ->
+                Icon(
+                    imageVector = Icons.Default.FastRewind,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+
             Box(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(WalkmanRed)
+                    .background(palette.accent)
                     .clickable(onClick = onTogglePlayPause)
                     .minimumInteractiveComponentSize()
                     .testTag("mini_play_pause_button"),
@@ -185,16 +202,22 @@ fun MiniCassetteBar(
                     modifier = Modifier.size(22.dp)
                 )
             }
-            IconButton(
-                onClick = onSkipNext,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("mini_next_button")
-            ) {
+
+            HoldToScrubTransportButton(
+                isEngaged = scrubMode == ScrubMode.FAST_FORWARD,
+                contentDescription = stringResource(R.string.action_fast_forward),
+                onShortTap = onSkipNext,
+                onHoldStart = onFastForwardStart,
+                onHoldEnd = onScrubEnd,
+                testTag = "mini_fast_forward_button",
+                sizeDp = 38,
+                isCircle = true
+            ) { tint ->
                 Icon(
-                    imageVector = Icons.Default.SkipNext,
-                    contentDescription = stringResource(R.string.action_next),
-                    tint = SilverBright
+                    imageVector = Icons.Default.FastForward,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(19.dp)
                 )
             }
         }

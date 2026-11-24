@@ -1,5 +1,55 @@
 package com.example.data
 
+enum class ScrubMode {
+    NONE,
+    FAST_FORWARD,
+    REWIND
+}
+
+enum class AppColorScheme(
+    val displayName: String,
+    val badge: String
+) {
+    WALKMAN_NAVY("Walkman Navy", "NAVY"),
+    CYBER_CHROME("Cyber Chrome", "CHRM"),
+    STUDIO_CRIMSON("Studio Crimson", "CRIM"),
+    ROYAL_COBALT("Royal Cobalt", "CBLT"),
+    MIDNIGHT_SLATE("Midnight Slate", "SLTE"),
+    VINTAGE_PAPER("Vintage Paper", "VNTG")
+}
+
+enum class AppFontStyle(
+    val displayName: String,
+    val samplePreview: String
+) {
+    CLASSIC_PEN("Classic Pen", "Side A Mixtape"),
+    SHARPIE_MARKER("Sharpie Marker", "ROADTRIP '89"),
+    NEAT_NOTEBOOK("Neat Notebook", "Acoustic Tape"),
+    INDIE_JOURNAL("Indie Journal", "Late Night Lo-Fi"),
+    STUDIO_MONO("Studio Mono", "MASTER C-90"),
+    RETRO_HIFI("Retro Hi-Fi", "STEREO DECK")
+}
+
+enum class TapeLabelStyle(
+    val displayName: String
+) {
+    CLASSIC_LINED("Classic Lined"),
+    RACING_STRIPE("Racing Stripe"),
+    STUDIO_DARK("Studio Dark"),
+    MASKING_TAPE("Masking Tape"),
+    CHROME_FOIL("Chrome Foil")
+}
+
+enum class ReelStyle(
+    val displayName: String
+) {
+    CLASSIC_SIX("6-Tooth Gear"),
+    STUDIO_NAB("3-Spoke NAB"),
+    RED_TURBINE("Red Turbine"),
+    STAR_SPOKE("5-Point Star"),
+    CHROME_DISC("Chrome Disc")
+}
+
 enum class TapeFilterPreset(
     val displayName: String,
     val badge: String,
@@ -86,6 +136,12 @@ data class TapeSettings(
     val tapeHiss: Float = TapeFilterPreset.TYPE_II_CHROME.defaultHiss,
     val tapeSpeed: Float = 1.0f,
     val shellStyle: CassetteShellStyle = CassetteShellStyle.CLASSIC_BLACK,
+    val colorScheme: AppColorScheme = AppColorScheme.WALKMAN_NAVY,
+    val fontStyle: AppFontStyle = AppFontStyle.CLASSIC_PEN,
+    val labelStyle: TapeLabelStyle = TapeLabelStyle.CLASSIC_LINED,
+    val reelStyle: ReelStyle = ReelStyle.CLASSIC_SIX,
+    val customLabelText: String = "",
+    val customLabelNote: String = "",
     val isShuffle: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.ALL
 )

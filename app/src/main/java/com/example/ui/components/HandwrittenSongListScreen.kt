@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -63,21 +62,10 @@ import com.example.data.LibraryViewMode
 import com.example.data.TrackEntity
 import com.example.data.formatDurationMs
 import com.example.ui.WlkmnUiState
-import com.example.ui.theme.HandwrittenBodyFont
-import com.example.ui.theme.HandwrittenScriptFont
-import com.example.ui.theme.HardwareDisplayFont
-import com.example.ui.theme.NavyChassis
-import com.example.ui.theme.NavyDeep
-import com.example.ui.theme.NavyInk
-import com.example.ui.theme.PaperCream
-import com.example.ui.theme.PaperLineNavy
+import com.example.ui.theme.LocalWlkmnFonts
+import com.example.ui.theme.LocalWlkmnPalette
 import com.example.ui.theme.PitchBlack
 import com.example.ui.theme.PureWhite
-import com.example.ui.theme.SilverBright
-import com.example.ui.theme.SilverMetallic
-import com.example.ui.theme.SilverMuted
-import com.example.ui.theme.TechnicalMonoFont
-import com.example.ui.theme.WalkmanRed
 
 @Composable
 fun HandwrittenSongListScreen(
@@ -92,36 +80,38 @@ fun HandwrittenSongListScreen(
     onSearchQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalWlkmnPalette.current
+    val fonts = LocalWlkmnFonts.current
     val activeTrackId = uiState.playback.currentTrack?.id
     val hasDemoTracks = uiState.tracks.any { it.isDemo }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(NavyDeep)
+            .background(palette.bgDeep)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.TopCenter
     ) {
-        // Handwritten Notebook / Mixtape J-Card Sheet resting on Navy Walkman Desk
+        // Handwritten Notebook / Mixtape J-Card Sheet resting on Walkman Desk
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 620.dp)
                 .shadow(12.dp, RoundedCornerShape(10.dp))
                 .clip(RoundedCornerShape(10.dp))
-                .background(PaperCream)
-                .border(1.dp, SilverMetallic, RoundedCornerShape(10.dp))
+                .background(palette.paperBg)
+                .border(1.dp, palette.silverMetallic, RoundedCornerShape(10.dp))
         ) {
-            // Ruled Paper Lines, Red Margin Rule, and Binder Punch Holes
+            // Ruled Paper Lines, Accent Margin Rule, and Binder Punch Holes
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val marginX = 46.dp.toPx()
                 val lineSpacing = 34.dp.toPx()
 
-                // Horizontal Navy Ink Notebook Rules
+                // Horizontal Notebook Rules
                 var y = 62.dp.toPx()
                 while (y < size.height) {
                     drawLine(
-                        color = PaperLineNavy.copy(alpha = 0.16f),
+                        color = palette.paperRule.copy(alpha = 0.16f),
                         start = Offset(0f, y),
                         end = Offset(size.width, y),
                         strokeWidth = 1.dp.toPx()
@@ -129,9 +119,9 @@ fun HandwrittenSongListScreen(
                     y += lineSpacing
                 }
 
-                // Vertical Red Margin Line
+                // Vertical Margin Line
                 drawLine(
-                    color = WalkmanRed.copy(alpha = 0.45f),
+                    color = palette.accent.copy(alpha = 0.45f),
                     start = Offset(marginX, 0f),
                     end = Offset(marginX, size.height),
                     strokeWidth = 1.6.dp.toPx()
@@ -142,21 +132,21 @@ fun HandwrittenSongListScreen(
                 holePositions.forEach { frac ->
                     val cy = size.height * frac
                     drawCircle(
-                        color = NavyDeep,
+                        color = palette.bgDeep,
                         radius = 7.dp.toPx(),
                         center = Offset(18.dp.toPx(), cy)
                     )
                     drawCircle(
-                        color = SilverMuted.copy(alpha = 0.5f),
+                        color = palette.silverMuted.copy(alpha = 0.5f),
                         radius = 7.5.dp.toPx(),
                         center = Offset(18.dp.toPx(), cy),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx())
+                        style = Stroke(1.dp.toPx())
                     )
                 }
             }
 
             Column(modifier = Modifier.fillMaxSize()) {
-                // Top Sheet Header (above red/navy margin)
+                // Top Sheet Header
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -169,21 +159,24 @@ fun HandwrittenSongListScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = stringResource(R.string.paper_header_title),
-                                color = NavyInk,
-                                fontFamily = HandwrittenScriptFont,
+                                text = uiState.settings.customLabelText.ifBlank {
+                                    stringResource(R.string.paper_header_title)
+                                },
+                                color = palette.ink,
+                                fontFamily = fonts.script,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 26.sp,
-                                lineHeight = 28.sp
+                                fontSize = 24.sp,
+                                lineHeight = 28.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            // Hand-drawn red ink underline
                             Canvas(
                                 modifier = Modifier
                                     .fillMaxWidth(0.75f)
                                     .height(4.dp)
                             ) {
                                 drawLine(
-                                    color = WalkmanRed,
+                                    color = palette.accent,
                                     start = Offset(0f, 2.dp.toPx()),
                                     end = Offset(size.width, 1.dp.toPx()),
                                     strokeWidth = 2.dp.toPx(),
@@ -194,9 +187,9 @@ fun HandwrittenSongListScreen(
 
                         Text(
                             text = "${uiState.filteredTracks.size} tracks",
-                            color = NavyInk.copy(alpha = 0.7f),
-                            fontFamily = HandwrittenBodyFont,
-                            fontSize = 15.sp
+                            color = palette.ink.copy(alpha = 0.7f),
+                            fontFamily = fonts.body,
+                            fontSize = 14.sp
                         )
                     }
 
@@ -218,7 +211,7 @@ fun HandwrittenSongListScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                             },
-                            containerColor = NavyChassis,
+                            containerColor = palette.chassis,
                             contentColor = PureWhite,
                             onClick = onAddFilesClick,
                             testTag = "add_audio_files_button"
@@ -234,7 +227,7 @@ fun HandwrittenSongListScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                             },
-                            containerColor = SilverBright,
+                            containerColor = palette.silverBright,
                             contentColor = PitchBlack,
                             onClick = onAddFolderClick,
                             testTag = "add_audio_folder_button"
@@ -242,7 +235,6 @@ fun HandwrittenSongListScreen(
 
                         Spacer(modifier = Modifier.weight(1f))
 
-                        // Handwritten Albums / Songs Switcher
                         PaperActionChip(
                             label = if (uiState.viewMode == LibraryViewMode.ALBUMS) "Albums" else "Songs",
                             icon = {
@@ -257,7 +249,7 @@ fun HandwrittenSongListScreen(
                                     modifier = Modifier.size(15.dp)
                                 )
                             },
-                            containerColor = WalkmanRed,
+                            containerColor = palette.accent,
                             contentColor = PureWhite,
                             onClick = {
                                 val next = if (uiState.viewMode == LibraryViewMode.ALBUMS) {
@@ -278,15 +270,15 @@ fun HandwrittenSongListScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(6.dp))
-                            .background(PureWhite.copy(alpha = 0.75f))
-                            .border(1.dp, NavyInk.copy(alpha = 0.25f), RoundedCornerShape(6.dp))
+                            .background(PureWhite.copy(alpha = 0.78f))
+                            .border(1.dp, palette.ink.copy(alpha = 0.25f), RoundedCornerShape(6.dp))
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = null,
-                            tint = NavyInk.copy(alpha = 0.65f),
+                            tint = palette.ink.copy(alpha = 0.65f),
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -294,8 +286,8 @@ fun HandwrittenSongListScreen(
                             if (uiState.searchQuery.isEmpty()) {
                                 Text(
                                     text = stringResource(R.string.action_search),
-                                    color = NavyInk.copy(alpha = 0.45f),
-                                    fontFamily = HandwrittenBodyFont,
+                                    color = palette.ink.copy(alpha = 0.45f),
+                                    fontFamily = fonts.body,
                                     fontSize = 16.sp
                                 )
                             }
@@ -305,10 +297,10 @@ fun HandwrittenSongListScreen(
                                 singleLine = true,
                                 textStyle = TextStyle(
                                     color = PitchBlack,
-                                    fontFamily = HandwrittenBodyFont,
+                                    fontFamily = fonts.body,
                                     fontSize = 16.sp
                                 ),
-                                cursorBrush = SolidColor(WalkmanRed),
+                                cursorBrush = SolidColor(palette.accent),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("song_search_input")
@@ -318,7 +310,7 @@ fun HandwrittenSongListScreen(
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Clear search",
-                                tint = WalkmanRed,
+                                tint = palette.accent,
                                 modifier = Modifier
                                     .size(18.dp)
                                     .clickable { onSearchQueryChange("") }
@@ -329,8 +321,8 @@ fun HandwrittenSongListScreen(
                     if (uiState.isImporting) {
                         Spacer(modifier = Modifier.height(6.dp))
                         LinearProgressIndicator(
-                            color = WalkmanRed,
-                            trackColor = SilverBright,
+                            color = palette.accent,
+                            trackColor = palette.silverBright,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -348,14 +340,14 @@ fun HandwrittenSongListScreen(
                             Icon(
                                 imageVector = Icons.Default.LibraryMusic,
                                 contentDescription = null,
-                                tint = NavyInk.copy(alpha = 0.5f),
+                                tint = palette.ink.copy(alpha = 0.5f),
                                 modifier = Modifier.size(42.dp)
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = stringResource(R.string.paper_empty_title),
-                                color = NavyInk,
-                                fontFamily = HandwrittenScriptFont,
+                                color = palette.ink,
+                                fontFamily = fonts.script,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 26.sp
                             )
@@ -363,7 +355,7 @@ fun HandwrittenSongListScreen(
                             Text(
                                 text = stringResource(R.string.paper_empty_subtitle),
                                 color = PitchBlack.copy(alpha = 0.72f),
-                                fontFamily = HandwrittenBodyFont,
+                                fontFamily = fonts.body,
                                 fontSize = 17.sp
                             )
                         }
@@ -431,6 +423,7 @@ private fun PaperActionChip(
     onClick: () -> Unit,
     testTag: String
 ) {
+    val fonts = LocalWlkmnFonts.current
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(7.dp))
@@ -447,7 +440,7 @@ private fun PaperActionChip(
         Text(
             text = label,
             color = contentColor,
-            fontFamily = HardwareDisplayFont,
+            fontFamily = fonts.display,
             fontWeight = FontWeight.Bold,
             fontSize = 11.sp
         )
@@ -460,6 +453,8 @@ private fun HandwrittenAlbumHeader(
     onPlayAlbum: () -> Unit,
     onClearDemo: (() -> Unit)?
 ) {
+    val palette = LocalWlkmnPalette.current
+    val fonts = LocalWlkmnFonts.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -469,24 +464,21 @@ private fun HandwrittenAlbumHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "Album: ${albumGroup.albumName}",
-                    color = NavyInk,
-                    fontFamily = HandwrittenScriptFont,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 23.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Text(
+                text = "Album: ${albumGroup.albumName}",
+                color = palette.ink,
+                fontFamily = fonts.script,
+                fontWeight = FontWeight.Bold,
+                fontSize = 22.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Text(
                 text = "${albumGroup.artistSummary} • ${albumGroup.tracks.size} track(s) (tap to load)",
-                color = NavyInk.copy(alpha = 0.65f),
-                fontFamily = HandwrittenBodyFont,
+                color = palette.ink.copy(alpha = 0.65f),
+                fontFamily = fonts.body,
                 fontSize = 13.sp
             )
-            // Handwritten dashed ink rule under album title
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
@@ -494,7 +486,7 @@ private fun HandwrittenAlbumHeader(
                     .padding(top = 2.dp)
             ) {
                 drawLine(
-                    color = WalkmanRed.copy(alpha = 0.7f),
+                    color = palette.accent.copy(alpha = 0.7f),
                     start = Offset(0f, 0f),
                     end = Offset(size.width, 0f),
                     strokeWidth = 1.6.dp.toPx(),
@@ -506,8 +498,8 @@ private fun HandwrittenAlbumHeader(
         if (onClearDemo != null) {
             Text(
                 text = "Clear Demo",
-                color = WalkmanRed,
-                fontFamily = HandwrittenBodyFont,
+                color = palette.accent,
+                fontFamily = fonts.body,
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
                 modifier = Modifier
@@ -531,8 +523,10 @@ private fun HandwrittenTrackRow(
     onSelect: () -> Unit,
     onRemove: () -> Unit
 ) {
+    val palette = LocalWlkmnPalette.current
+    val fonts = LocalWlkmnFonts.current
     val inkColor by animateColorAsState(
-        targetValue = if (isActive) WalkmanRed else PitchBlack,
+        targetValue = if (isActive) palette.accent else PitchBlack,
         label = "inkColor"
     )
 
@@ -550,7 +544,6 @@ private fun HandwrittenTrackRow(
             .testTag("track_row_${track.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Track number in left margin (to the left of the red margin line)
         Box(
             modifier = Modifier.width(34.dp),
             contentAlignment = Alignment.CenterEnd
@@ -559,13 +552,13 @@ private fun HandwrittenTrackRow(
                 Box(
                     modifier = Modifier
                         .size(26.dp)
-                        .border(1.5.dp, WalkmanRed, CircleShape),
+                        .border(1.5.dp, palette.accent, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "%02d".format(index),
-                        color = WalkmanRed,
-                        fontFamily = HandwrittenBodyFont,
+                        color = palette.accent,
+                        fontFamily = fonts.body,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp
                     )
@@ -573,8 +566,8 @@ private fun HandwrittenTrackRow(
             } else {
                 Text(
                     text = "%02d.".format(index),
-                    color = NavyInk.copy(alpha = 0.72f),
-                    fontFamily = HandwrittenBodyFont,
+                    color = palette.ink.copy(alpha = 0.72f),
+                    fontFamily = fonts.body,
                     fontSize = 15.sp
                 )
             }
@@ -582,14 +575,13 @@ private fun HandwrittenTrackRow(
 
         Spacer(modifier = Modifier.width(if (indented) 18.dp else 12.dp))
 
-        // Handwritten Song Title & Artist Name
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (isPlaying) {
                     Icon(
                         imageVector = Icons.Default.GraphicEq,
                         contentDescription = "Now Playing",
-                        tint = WalkmanRed,
+                        tint = palette.accent,
                         modifier = Modifier
                             .size(16.dp)
                             .padding(end = 4.dp)
@@ -598,18 +590,18 @@ private fun HandwrittenTrackRow(
                 Text(
                     text = track.title,
                     color = inkColor,
-                    fontFamily = HandwrittenBodyFont,
+                    fontFamily = fonts.body,
                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                    fontSize = 19.sp,
+                    fontSize = 18.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             Text(
                 text = "${track.artist} — ${track.album}",
-                color = if (isActive) WalkmanRed.copy(alpha = 0.85f) else NavyInk.copy(alpha = 0.68f),
-                fontFamily = HandwrittenBodyFont,
-                fontSize = 14.sp,
+                color = if (isActive) palette.accent.copy(alpha = 0.85f) else palette.ink.copy(alpha = 0.68f),
+                fontFamily = fonts.body,
+                fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -618,17 +610,16 @@ private fun HandwrittenTrackRow(
                     modifier = Modifier
                         .fillMaxWidth(0.85f)
                         .height(1.5.dp)
-                        .background(WalkmanRed.copy(alpha = 0.65f))
+                        .background(palette.accent.copy(alpha = 0.65f))
                 )
             }
         }
 
-        // Handwritten Duration
         Text(
             text = formatDurationMs(track.durationMs),
             color = inkColor.copy(alpha = 0.8f),
-            fontFamily = HandwrittenBodyFont,
-            fontSize = 15.sp,
+            fontFamily = fonts.body,
+            fontSize = 14.sp,
             modifier = Modifier.padding(horizontal = 6.dp)
         )
 
@@ -641,7 +632,7 @@ private fun HandwrittenTrackRow(
             Icon(
                 imageVector = Icons.Default.DeleteOutline,
                 contentDescription = stringResource(R.string.action_remove_track),
-                tint = NavyInk.copy(alpha = 0.45f),
+                tint = palette.ink.copy(alpha = 0.45f),
                 modifier = Modifier.size(18.dp)
             )
         }
